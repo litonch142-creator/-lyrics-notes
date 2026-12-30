@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>লিরিক্স ও নোট</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1e293b" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top-bar">
+    <h1>লিরিক্স ও নোট</h1>
+    <input id="searchInput" type="search" placeholder="গান বা নোট খুঁজুন..." />
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-cat="all">সব</button>
+    <button class="tab" data-cat="chakma">চাকমা লিরিক্স</button>
+    <button class="tab" data-cat="bangla">বাংলা লিরিক্স</button>
+    <button class="tab" data-cat="note">নোট</button>
+  </nav>
+
+  <main class="container">
+    <section class="editor-card">
+      <input id="titleInput" type="text" placeholder="শিরোনাম লিখুন" />
+      <select id="categoryInput">
+        <option value="chakma">চাকমা লিরিক্স</option>
+        <option value="bangla">বাংলা লিরিক্স</option>
+        <option value="note">নোট</option>
+      </select>
+      <textarea id="bodyInput" rows="5" placeholder="লিরিক্স বা নোট লিখুন..."></textarea>
+      <button id="saveBtn">সেভ করুন</button>
+    </section>
+
+    <section id="listContainer" class="list"></section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
+* { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+body { margin: 0; background: #0f172a; color: #f8fafc; }
+.top-bar { padding: 16px; background: #1e293b; position: sticky; top: 0; z-index: 10; }
+.top-bar h1 { margin: 0 0 10px; font-size: 1.25rem; }
+#searchInput { width: 100%; padding: 10px 12px; border-radius: 8px; border: none; }
+.tabs { display: flex; gap: 8px; padding: 10px 16px; overflow-x: auto; background: #162032; }
+.tab { padding: 8px 12px; border-radius: 20px; border: none; background: #334155; color: #fff; white-space: nowrap; }
+.tab.active { background: #38bdf8; color: #0f172a; font-weight: 700; }
+.container { padding: 16px; max-width: 720px; margin: 0 auto; }
+.editor-card, .item-card { background: #1e293b; padding: 14px; border-radius: 12px; margin-bottom: 14px; }
+.editor-card input, .editor-card select, .editor-card textarea {
+  width: 100%; margin-bottom: 10px; padding: 10px; border-radius: 8px; border: 1px solid #334155;
+  background: #0f172a; color: #f8fafc;
+}
+#saveBtn { width: 100%; padding: 11px; border: none; border-radius: 8px; background: #22c55e; color: #052e16; font-weight: 700; }
+.badge { display: inline-block; font-size: 0.75rem; padding: 3px 8px; border-radius: 999px; background: #334155; margin-bottom: 8px; }
+.item-card h3 { margin: 0 0 8px; }
+.item-card pre { white-space: pre-wrap; margin: 0 0 10px; line-height: 1.6; color: #e2e8f0; }
+.actions { display: flex; gap: 8px; }
+.actions button { padding: 6px 10px; border: none; border-radius: 6px; background: #334155; color: #fff; }
+const STORAGE_KEY = "lyrics_notes_v1";
+let currentCat = "all";
+
+const defaultItems = [
+  {
+    id: 1,
+    title: "বারিজে রেদোত মোনহ্ আধামত দি-জনে",
+    category: "chakma",
+    body: "এখানে আপনার সংরক্ষিত চাকমা গানের সম্পূর্ণ লিরিক্স রাখুন।",
+    fav: true
+  }
+];
+
+function loadItems() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultItems));
+    return defaultItems;
+  }
+  return JSON.parse(raw);
+}
+
+function saveItems(items) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+}
+
+function render() {
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const list = document.getElementById("listContainer");
+  const items = loadItems().filter((item) => {
+    const catMatch = currentCat === "all" || item.category === currentCat;
+    const textMatch =
+      item.title.toLowerCase().includes(q) || item.body.toLowerCase().includes(q);
+    return catMatch && textMatch;
+  });
+
+  list.innerHTML = items.length
+    ? items
+        .map(
+          (item) => `
+        <article class="item-card">
+          <span class="badge">${labelForCat(item.category)} ${item.fav ? "★" : ""}</span>
+          <h3>${escapeHtml(item.title)}</h3>
+          <pre>${escapeHtml(item.body)}</pre>
+          <div class="actions">
+            <button onclick="toggleFav(${item.id})">${item.fav ? "আনফেভারিট" : "ফেভারিট"}</button>
+            <button onclick="deleteItem(${item.id})">ডিলিট</button>
+          </div>
+        </article>`
+        )
+        .join("")
+    : "<p>কোনো লেখা পাওয়া যায়নি।</p>";
+}
+
+function labelForCat(cat) {
+  if (cat === "chakma") return "চাকমা লিরিক্স";
+  if (cat === "bangla") return "বাংলা লিরিক্স";
+  return "নোট";
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+window.toggleFav = (id) => {
+  const items = loadItems().map((i) => (i.id === id ? { ...i, fav: !i.fav } : i));
+  saveItems(items);
+  render();
+};
+
+window.deleteItem = (id) => {
+  const items = loadItems().filter((i) => i.id !== id);
+  saveItems(items);
+  render();
+};
+
+document.getElementById("saveBtn").addEventListener("click", () => {
+  const title = document.getElementById("titleInput").value.trim();
+  const category = document.getElementById("categoryInput").value;
+  const body = document.getElementById("bodyInput").value.trim();
+  if (!title || !body) return;
+
+  const items = loadItems();
+  items.unshift({ id: Date.now(), title, category, body, fav: false });
+  saveItems(items);
+
+  document.getElementById("titleInput").value = "";
+  document.getElementById("bodyInput").value = "";
+  render();
+});
+
+document.getElementById("searchInput").addEventListener("input", render);
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentCat = btn.dataset.cat;
+    render();
+  });
+});
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js");
+}
+
+render();
+{
+  "name": "লিরিক্স ও নোট",
+  "short_name": "লিরিক্স নোট",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#1e293b",
+  "icons": []
+}
+const CACHE_NAME = "lyrics-notes-cache-v1";
+const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json"];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS)));
+});
+
+self.addEventListener("fetch", (e) => {
+  e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request)));
+});
